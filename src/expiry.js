@@ -4,9 +4,9 @@ import tls from "node:tls";
 
 export class ExpiryError extends Error {}
 
-const SECRET_KEY = /(secret|token|password|passwd|api[_-]?key|private|credential|auth|bearer|session|cookie)/i;
-const SECRET_VALUE = /(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})/;
-const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const SECRET_KEY = /(?:secret|token|password|passwd|api[_-]?key|private|credential|auth|bearer|session|cookie)/i;
+const SECRET_VALUE = /(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})/;
+const HOST = /^(?:(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/i;
 const DAY = 86400000;
 
 export function assertNoSecrets(node, path = "registry") {
@@ -106,16 +106,16 @@ export function checkTls(host, { port = 443, timeoutMs = 8000, nowMs = Date.now(
       }
       resolve({ expiresAtMs, issuer: cert.issuer?.O || cert.issuer?.CN || "unknown", warnings });
     });
-    socket.on("timeout", () => { socket.destroy(); resolve({ expiresAtMs: NaN, warnings: [`TLS check timed out after ${timeoutMs}ms.`] }); });
-    socket.on("error", (err) => resolve({ expiresAtMs: NaN, warnings: [`TLS check failed: ${err.code || err.message}`] }));
+    socket.on("timeout", () => { socket.destroy(); resolve({ expiresAtMs: Number.NaN, warnings: [`TLS check timed out after ${timeoutMs}ms.`] }); });
+    socket.on("error", (err) => resolve({ expiresAtMs: Number.NaN, warnings: [`TLS check failed: ${err.code || err.message}`] }));
   });
 }
 
 export function parseRdapExpiration(rdapData) {
-  if (!rdapData || typeof rdapData !== "object") return { expiresAtMs: NaN, warnings: ["Invalid RDAP response: not an object."] };
+  if (!rdapData || typeof rdapData !== "object") return { expiresAtMs: Number.NaN, warnings: ["Invalid RDAP response: not an object."] };
   const events = rdapData.events;
-  if (!Array.isArray(events)) return { expiresAtMs: NaN, warnings: ["Invalid RDAP response: no events array."] };
-  let expiresAtMs = NaN;
+  if (!Array.isArray(events)) return { expiresAtMs: Number.NaN, warnings: ["Invalid RDAP response: no events array."] };
+  let expiresAtMs = Number.NaN;
   for (const ev of events) {
     if (ev && (ev.eventAction === "expiration" || ev.eventAction === "registry expiration")) {
       const t = parseDate(ev.eventDate);
@@ -126,7 +126,7 @@ export function parseRdapExpiration(rdapData) {
     }
   }
   if (!Number.isFinite(expiresAtMs)) {
-    return { expiresAtMs: NaN, warnings: ["RDAP response has no valid expiration event date."] };
+    return { expiresAtMs: Number.NaN, warnings: ["RDAP response has no valid expiration event date."] };
   }
   const statusList = Array.isArray(rdapData.status) ? rdapData.status : [];
   const registrarObj = Array.isArray(rdapData.entities) ? rdapData.entities.find(e => Array.isArray(e.roles) && e.roles.includes("registrar")) : null;
@@ -143,7 +143,7 @@ export function parseRdapExpiration(rdapData) {
 }
 
 export async function checkRdap(domain, { timeoutMs = 8000, fetcher = globalThis.fetch } = {}) {
-  if (!validHost(domain)) return { expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: [`Bad domain: ${JSON.stringify(domain)}`] };
+  if (!validHost(domain)) return { expiresAtMs: Number.NaN, registrar: "unknown", statusList: [], warnings: [`Bad domain: ${JSON.stringify(domain)}`] };
   const url = `https://rdap.org/domain/${encodeURIComponent(domain)}`;
   try {
     const controller = new AbortController();
@@ -155,19 +155,19 @@ export async function checkRdap(domain, { timeoutMs = 8000, fetcher = globalThis
       clearTimeout(timer);
     }
     if (!res.ok) {
-      return { expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: [`RDAP fetch failed with HTTP status ${res.status}`] };
+      return { expiresAtMs: Number.NaN, registrar: "unknown", statusList: [], warnings: [`RDAP fetch failed with HTTP status ${res.status}`] };
     }
     const json = await res.json();
     const parsed = parseRdapExpiration(json);
     return parsed;
   } catch (err) {
-    return { expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: [`RDAP fetch failed: ${err.message || err}`] };
+    return { expiresAtMs: Number.NaN, registrar: "unknown", statusList: [], warnings: [`RDAP fetch failed: ${err.message || err}`] };
   }
 }
 
 export async function checkEntry(entry, { nowMs = Date.now(), tlsChecker = checkTls, rdapChecker = checkRdap } = {}) {
   const base = { name: entry.name, kind: entry.kind, owner: entry.owner || "unowned", warnings: [] };
-  let expiresAtMs = NaN;
+  let expiresAtMs = Number.NaN;
   if (entry.kind === "tls") {
     const r = await tlsChecker(entry.host, { nowMs });
     expiresAtMs = r.expiresAtMs; base.warnings.push(...(r.warnings || [])); base.issuer = r.issuer;
@@ -184,7 +184,7 @@ export async function checkEntry(entry, { nowMs = Date.now(), tlsChecker = check
   } else if (entry.kind === "jwt") {
     // Registry holds exp only. A pasted token goes through decodeJwtExp
     // in the cheat test and is never written to disk.
-    expiresAtMs = Number.isFinite(entry.exp) ? entry.exp * 1000 : NaN;
+    expiresAtMs = Number.isFinite(entry.exp) ? entry.exp * 1000 : Number.NaN;
     base.detail = entry.jwtLabel || "jwt";
     if (!Number.isFinite(expiresAtMs)) base.warnings.push("No exp recorded. Decode the token once and record only exp.");
   }
