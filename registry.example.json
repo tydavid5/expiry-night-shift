@@ -1,0 +1,1 @@
+{"entries":[{"host":"example.com","kind":"tls","name":"example-tls","owner":"platform","warnDays":30},{"kind":"rotation","name":"payments-key-rotation","owner":"payments","rotateBy":"2027-01-15","warnDays":30},{"exp":1893456000,"jwtLabel":"service account token","kind":"jwt","name":"service-jwt","owner":"platform","warnDays":30}]}

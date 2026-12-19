@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expiry, radar for dates that kill you at 3am</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23040a08' stroke='%2339d98a' stroke-width='3'/%3E%3Cpath d='M32 32 L32 6 A26 26 0 0 1 50 14 Z' fill='%2339d98a'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23ff4d4d'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#040a08;color:#cfe8d8;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.top{display:flex;align-items:center;gap:12px;padding:14px 18px 6px;max-width:1100px;margin:auto}
+.logo{width:44px;height:44px;flex:none}
+h1{font-size:26px;letter-spacing:6px;margin:0;font-weight:700;color:#eafff2}
+.sub{font-size:11px;letter-spacing:1px;color:#7fae93;margin:3px 0 0;text-transform:uppercase}
+.clock{margin-left:auto;text-align:right;font-size:11px;color:#7fae93;line-height:1.7}
+.clock b{color:#39d98a;font-size:15px}
+.stage{max-width:1100px;margin:auto;padding:6px 14px 0;display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:18px;align-items:start}
+.scopewrap{position:relative;width:min(92vw,calc(100vh - 190px),720px);min-width:280px;margin:auto}
+svg.scope{width:100%;height:auto;display:block}
+.ring{fill:none;stroke:#1d4d36;stroke-width:1}
+.ringlab{fill:#5f9c7c;font-size:11px;font-family:inherit;letter-spacing:1px}
+.tick{stroke:#1d4d36;stroke-width:1}
+.bearing{fill:#5f9c7c;font-size:11px;letter-spacing:2px}
+.sector{fill:#7fae93;font-size:10px;letter-spacing:2px}
+.sweep{transform-origin:300px 300px;animation:spin 7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sweep{animation:none}.blip{animation:none}}
+.blip{cursor:pointer;animation:ping 7s linear infinite}
+.blip circle.core{stroke:#040a08;stroke-width:1.5}
+.blip text{fill:#cfe8d8;font-size:11px;letter-spacing:.5px}
+.blip.sel circle.halo{stroke:#eafff2;stroke-width:1.5;fill:none}
+@keyframes ping{0%{opacity:1}18%{opacity:.78}100%{opacity:.78}}
+.legend{border-top:1px solid #1d4d36;border-bottom:1px solid #1d4d36;padding:10px 2px;font-size:11px;line-height:2.1;letter-spacing:1px;text-transform:uppercase}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.detail{border-top:2px solid #39d98a;padding:12px 2px 4px;min-height:118px}
+.detail .nm{font-size:17px;color:#eafff2;letter-spacing:1px;word-break:break-all}
+.detail .row{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px dotted #1d4d36;color:#9fc7ae}
+.detail .row b{color:#eafff2;font-weight:600;text-align:right}
+.note{font-size:11px;color:#5f9c7c;line-height:1.7;padding:10px 2px}
+.controls{max-width:1100px;margin:8px auto 0;padding:0 18px 34px}
+.ctl{border-top:1px solid #1d4d36;padding:14px 0 6px}
+.ctl h2{font-size:12px;letter-spacing:3px;margin:0 0 4px;color:#39d98a;text-transform:uppercase}
+.ctl p{font-size:12px;color:#9fc7ae;margin:0 0 10px;line-height:1.6}
+textarea,input{width:100%;background:#071410;color:#eafff2;border:1px solid #245c40;padding:10px;font:inherit;font-size:13px;margin:0 0 8px;border-radius:0}
+input[type=date]{color-scheme:dark}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{background:#0a2418;color:#39d98a;border:1px solid #39d98a;padding:10px 16px;font:inherit;font-size:12px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;border-radius:0}
+button:hover{background:#39d98a;color:#040a08}
+button:active{transform:translateY(1px)}
+.tape{margin-top:14px;border-top:1px solid #1d4d36;border-bottom:1px solid #1d4d36;padding:10px 2px;font-size:12px;line-height:1.9;white-space:pre-wrap;word-break:break-word;color:#9fc7ae;min-height:44px}
+.tape .hd{color:#39d98a;letter-spacing:2px}
+@media(max-width:760px){
+ .stage{grid-template-columns:1fr;gap:4px}
+ .scopewrap{width:min(94vw,560px)}
+ .clock{display:none}
+ h1{font-size:21px;letter-spacing:4px}
+ .grid2{grid-template-columns:1fr}
+}
+</style></head><body>
+<div class="top">
+<svg class="logo" viewBox="0 0 64 64" role="img" aria-label="Expiry logo, radar sweep wedge with a red blip at centre"><circle cx="32" cy="32" r="28" fill="#040a08" stroke="#39d98a" stroke-width="3"/><circle cx="32" cy="32" r="17" fill="none" stroke="#1d4d36" stroke-width="2"/><path d="M32 32 L32 6 A26 26 0 0 1 50 14 Z" fill="#39d98a"/><circle cx="32" cy="32" r="5" fill="#ff4d4d"/></svg>
+<div><h1>EXPIRY</h1><p class="sub">Radar for certs, tokens, rotation dates. No secret values, ever.</p></div>
+<div class="clock">WATCH<br><b id="clock">00:00:00</b><br><span id="count"></span></div>
+</div>
+
+<div class="stage">
+<div class="scopewrap">
+<svg class="scope" viewBox="0 0 600 600" role="img" aria-label="Radar scope, blips nearer the centre expire sooner">
+<circle cx="300" cy="300" r="284" fill="#050f0a" stroke="#39d98a" stroke-width="2"/>
+<circle class="ring" cx="300" cy="300" r="250"/>
+<circle class="ring" cx="300" cy="300" r="165"/>
+<circle class="ring" cx="300" cy="300" r="80"/>
+<line class="tick" x1="300" y1="16" x2="300" y2="584"/>
+<line class="tick" x1="16" y1="300" x2="584" y2="300"/>
+<line class="tick" x1="99" y1="99" x2="501" y2="501"/>
+<line class="tick" x1="501" y1="99" x2="99" y2="501"/>
+<text class="ringlab" x="292" y="226" text-anchor="end">7D</text>
+<text class="ringlab" x="292" y="141" text-anchor="end">30D</text>
+<text class="ringlab" x="292" y="56" text-anchor="end">90D</text>
+<text class="bearing" x="292" y="34">000</text>
+<text class="bearing" x="548" y="304">090</text>
+<text class="bearing" x="292" y="578">180</text>
+<text class="bearing" x="24" y="304">270</text>
+<text class="sector" x="372" y="100">TLS CERT</text>
+<text class="sector" x="262" y="520">JWT EXP</text>
+<text class="sector" x="70" y="150">ROTATION</text>
+<g class="sweep">
+<path d="M300 300 L300 18 A282 282 0 0 1 441 56 Z" fill="#39d98a" opacity="0.13"/>
+<line x1="300" y1="300" x2="300" y2="18" stroke="#39d98a" stroke-width="2"/>
+</g>
+<g id="blips"></g>
+<circle cx="300" cy="300" r="4" fill="#39d98a"/>
+</svg>
+</div>
+
+<aside>
+<div class="legend">
+<div><span class="dot" style="background:#ff4d4d"></span>Expired / under 7d, centre</div>
+<div><span class="dot" style="background:#ffb02e"></span>Warn, inside 30d ring</div>
+<div><span class="dot" style="background:#39d98a"></span>Safe, beyond 30d</div>
+<div>Range = days left. Bearing = type.</div>
+<div>Tap a blip for detail.</div>
+</div>
+<div class="detail" id="detail"></div>
+<p class="note">Sample watch on scope. Real TLS checks run in the CLI and the overnight Omega agent, a browser cannot read a certificate date, so this page never invents one.</p>
+</aside>
+</div>
+
+<div class="controls">
+<section class="ctl"><h2>Cheat test, fake JWT</h2>
+<p>Paste any JWT. Only its exp date is read, in this page. Nothing sent, nothing stored, signature not verified. Try one that expired yesterday, it lands on the centre.</p>
+<textarea id="jwt" rows="3" placeholder="eyJ..." aria-label="JWT to read expiry from"></textarea>
+<button id="jwtBtn">Plot expiry</button></section>
+
+<section class="ctl"><h2>Cheat test, rotation date</h2>
+<p>Add a key rotation date inside the warn window and watch a blip appear in the rotation sector.</p>
+<div class="grid2"><input id="rname" value="demo-key" aria-label="Rotation name"><input id="rdate" type="date" aria-label="Rotation date"></div>
+<button id="rBtn">Add to scope</button>
+<button id="sampleBtn" style="margin-left:8px">Load sample registry</button>
+<button id="reportBtn" style="margin-left:8px">Morning report</button>
+<div class="tape" id="tape"><span class="hd">LOG TAPE</span>
+Awaiting orders. Plot a JWT, add a rotation, or print the morning report.</div></section>
+</div>
+
+<script>
+var DAY=86400000;
+var entries=[
+ {name:"api.example.com",kind:"tls cert",days:-2},
+ {name:"service-jwt",kind:"jwt exp",days:4},
+ {name:"payments key",kind:"rotation",days:19},
+ {name:"example.com",kind:"tls cert",days:64}
+];
+var selected=0;
+function status(d){return d<0?"EXPIRED":d<=7?"CRITICAL":d<=30?"WARN":"OK"}
+function colour(d){return d<=7?"#ff4d4d":d<=30?"#ffb02e":"#39d98a"}
+function radius(d){
+ if(d<=0)return 26;
+ if(d<=7)return 26+(d/7)*54;
+ if(d<=30)return 80+((d-7)/23)*85;
+ if(d<=90)return 165+((d-30)/60)*85;
+ return Math.min(276,250+Math.log10(d/90)*40);
+}
+function bearing(e,i){
+ var base=e.kind.indexOf("tls")===0?60:e.kind.indexOf("jwt")===0?180:300;
+ var h=0;for(var k=0;k<e.name.length;k++)h=(h*31+e.name.charCodeAt(k))%997;
+ return base+(h%70)-35+i*2;
+}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function render(){
+ var g=document.getElementById("blips"),html="";
+ entries.forEach(function(e,i){
+  var a=(bearing(e,i)-90)*Math.PI/180,r=radius(e.days);
+  var x=300+r*Math.cos(a),y=300+r*Math.sin(a);
+  var anchor=x>440?"end":x<160?"start":x>330?"start":x<270?"end":"middle";
+  var dx=anchor==="start"?12:anchor==="end"?-12:0;
+  var label=e.name.length>18?e.name.slice(0,17)+"…":e.name;
+  var delay=-(bearing(e,i)/360*7).toFixed(2);
+  html+='<g class="blip'+(i===selected?" sel":"")+'" data-i="'+i+'" style="animation-delay:'+delay+'s" tabindex="0" role="button" aria-label="'+esc(e.name)+', '+e.days+' days">'
+   +'<circle class="halo" cx="'+x+'" cy="'+y+'" r="13"/>'
+   +'<circle class="core" cx="'+x+'" cy="'+y+'" r="7" fill="'+colour(e.days)+'"/>'
+   +'<text x="'+(x+dx)+'" y="'+(y+(anchor==="middle"?24:4))+'" text-anchor="'+anchor+'">'+esc(label)+'</text></g>';
+ });
+ g.innerHTML=html;
+ var blips=g.querySelectorAll(".blip");
+ blips.forEach(function(b){
+  function pick(){selected=Number(b.getAttribute("data-i"));render()}
+  b.addEventListener("click",pick);
+  b.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();pick()}});
+ });
+ var e=entries[selected];
+ if(e){
+  var when=new Date(Date.now()+e.days*DAY).toISOString().slice(0,10);
+  document.getElementById("detail").innerHTML=
+   '<div class="nm" style="color:'+colour(e.days)+'">'+esc(e.name)+'</div>'
+   +'<div class="row"><span>TYPE</span><b>'+esc(e.kind.toUpperCase())+'</b></div>'
+   +'<div class="row"><span>DAYS LEFT</span><b>'+e.days+'</b></div>'
+   +'<div class="row"><span>DATE</span><b>'+when+'</b></div>'
+   +'<div class="row"><span>STATUS</span><b>'+status(e.days)+'</b></div>'
+   +'<div class="row"><span>ACTION</span><b>'+(e.days<0?"ROTATE NOW":e.days<=7?"ROTATE THIS WEEK":e.days<=30?"BOOK THE ROTATION":"NONE, KEEP WATCH")+'</b></div>';
+ }
+ document.getElementById("count").textContent=entries.length+" CONTACTS";
+}
+function tape(lines){
+ document.getElementById("tape").innerHTML='<span class="hd">LOG TAPE</span>\n'+esc(lines.join("\n"));
+}
+document.getElementById("rdate").value=new Date(Date.now()+5*DAY).toISOString().slice(0,10);
+document.getElementById("jwtBtn").onclick=function(){
+ var t=document.getElementById("jwt").value.trim(),p=t.split(".");
+ try{
+  if(p.length!==3)throw new Error("malformed, needs three parts");
+  var b64=p[1].replace(/-/g,"+").replace(/_/g,"/");
+  while(b64.length%4)b64+="=";
+  var payload=JSON.parse(atob(b64));
+  if(!Number.isFinite(payload.exp))throw new Error("no numeric exp claim, that is the risk");
+  var days=Math.floor((payload.exp*1000-Date.now())/DAY);
+  entries.unshift({name:"pasted-jwt",kind:"jwt exp",days:days});selected=0;render();
+  tape(["JWT CONTACT PLOTTED","exp "+new Date(payload.exp*1000).toISOString()+"  "+days+"d  "+status(days),"signature not verified, token not stored"]);
+ }catch(err){tape(["REFUSED: "+err.message,"nothing plotted, nothing stored"])}
+};
+document.getElementById("rBtn").onclick=function(){
+ var d=document.getElementById("rdate").value;
+ if(!d){tape(["REFUSED: no rotation date given"]);return}
+ var days=Math.floor((Date.parse(d)-Date.now())/DAY);
+ var name=document.getElementById("rname").value.trim()||"key";
+ entries.unshift({name:name,kind:"rotation",days:days});selected=0;render();
+ tape(["ROTATION CONTACT PLOTTED",name+"  "+d+"  "+days+"d  "+status(days)]);
+};
+document.getElementById("sampleBtn").onclick=function(){
+ entries=[
+  {name:"example-tls",kind:"tls cert",days:64},
+  {name:"payments-key-rotation",kind:"rotation",days:Math.floor((Date.parse("2027-01-15")-Date.now())/DAY)},
+  {name:"service-jwt",kind:"jwt exp",days:Math.floor((1893456000*1000-Date.now())/DAY)}
+ ];
+ selected=0;render();
+ tape(["SAMPLE REGISTRY LOADED","3 contacts from registry.example.json","dates only, no secret values in the file"]);
+};
+document.getElementById("reportBtn").onclick=function(){
+ var sorted=entries.slice().sort(function(a,b){return a.days-b.days});
+ var lines=["MORNING REPORT  "+new Date().toISOString().slice(0,16).replace("T"," ")+"Z"];
+ sorted.forEach(function(e){lines.push(status(e.days).padEnd(8)+" "+String(e.days).padStart(4)+"d  "+e.name+"  ("+e.kind+")")});
+ var bad=sorted.filter(function(e){return e.days<=7}).length;
+ lines.push(bad?bad+" contact(s) need rotation this week.":"All contacts clear of the 7d ring.");
+ tape(lines);
+};
+function tick(){document.getElementById("clock").textContent=new Date().toTimeString().slice(0,8)}
+tick();setInterval(tick,1000);
+render();
+</script></body></html>

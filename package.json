@@ -1,0 +1,21 @@
+{
+  "name": "expiry-night-shift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Night watch for certificates, JWT expiry and key rotation dates. No secret values, ever.",
+  "scripts": {
+    "test": "node --test",
+    "check": "node src/cli.js check registry.example.json",
+    "agent": "node src/agent.js",
+    "demo": "node src/serve.js"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^1.5.0",
+    "@future-agi/omega-memory": "^1.5.0",
+    "@future-agi/omega-sdk": "^1.5.0"
+  }
+}
