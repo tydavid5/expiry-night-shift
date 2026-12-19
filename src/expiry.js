@@ -38,8 +38,9 @@ export function parseRegistry(text) {
     if (!e || typeof e.name !== "string" || !e.name.trim()) throw new ExpiryError("Every entry needs a name.");
     if (seen.has(e.name)) throw new ExpiryError(`Duplicate entry name: ${e.name}`);
     seen.add(e.name);
-    if (!["tls", "jwt", "rotation"].includes(e.kind)) throw new ExpiryError(`${e.name}: kind must be tls, jwt or rotation.`);
+    if (!["tls", "jwt", "rotation", "domain"].includes(e.kind)) throw new ExpiryError(`${e.name}: kind must be tls, jwt, rotation or domain.`);
     if (e.kind === "tls" && !validHost(e.host)) throw new ExpiryError(`${e.name}: bad host ${JSON.stringify(e.host ?? null)}.`);
+    if (e.kind === "domain" && !validHost(e.domain)) throw new ExpiryError(`${e.name}: bad domain ${JSON.stringify(e.domain ?? null)}.`);
     if (e.kind === "rotation" && !parseDate(e.rotateBy)) throw new ExpiryError(`${e.name}: rotateBy must be an ISO date.`);
     if (e.kind === "jwt" && e.exp !== undefined && !Number.isFinite(e.exp)) throw new ExpiryError(`${e.name}: exp must be epoch seconds.`);
     if (e.warnDays !== undefined && !(Number.isFinite(e.warnDays) && e.warnDays >= 0 && e.warnDays <= 3650)) {
@@ -110,13 +111,74 @@ export function checkTls(host, { port = 443, timeoutMs = 8000, nowMs = Date.now(
   });
 }
 
-export async function checkEntry(entry, { nowMs = Date.now(), tlsChecker = checkTls } = {}) {
+export function parseRdapExpiration(rdapData) {
+  if (!rdapData || typeof rdapData !== "object") return { expiresAtMs: NaN, warnings: ["Invalid RDAP response: not an object."] };
+  const events = rdapData.events;
+  if (!Array.isArray(events)) return { expiresAtMs: NaN, warnings: ["Invalid RDAP response: no events array."] };
+  let expiresAtMs = NaN;
+  for (const ev of events) {
+    if (ev && (ev.eventAction === "expiration" || ev.eventAction === "registry expiration")) {
+      const t = parseDate(ev.eventDate);
+      if (t !== null) {
+        expiresAtMs = t;
+        break;
+      }
+    }
+  }
+  if (!Number.isFinite(expiresAtMs)) {
+    return { expiresAtMs: NaN, warnings: ["RDAP response has no valid expiration event date."] };
+  }
+  const statusList = Array.isArray(rdapData.status) ? rdapData.status : [];
+  const registrarObj = Array.isArray(rdapData.entities) ? rdapData.entities.find(e => Array.isArray(e.roles) && e.roles.includes("registrar")) : null;
+  let registrar = "unknown";
+  if (registrarObj && registrarObj.vcardArray && Array.isArray(registrarObj.vcardArray[1])) {
+    for (const prop of registrarObj.vcardArray[1]) {
+      if (prop[0] === "fn" && typeof prop[3] === "string") {
+        registrar = prop[3];
+        break;
+      }
+    }
+  }
+  return { expiresAtMs, registrar, statusList, warnings: [] };
+}
+
+export async function checkRdap(domain, { timeoutMs = 8000, fetcher = globalThis.fetch } = {}) {
+  if (!validHost(domain)) return { expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: [`Bad domain: ${JSON.stringify(domain)}`] };
+  const url = `https://rdap.org/domain/${encodeURIComponent(domain)}`;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetcher(url, { signal: controller.signal, headers: { accept: "application/json" } });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      return { expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: [`RDAP fetch failed with HTTP status ${res.status}`] };
+    }
+    const json = await res.json();
+    const parsed = parseRdapExpiration(json);
+    return parsed;
+  } catch (err) {
+    return { expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: [`RDAP fetch failed: ${err.message || err}`] };
+  }
+}
+
+export async function checkEntry(entry, { nowMs = Date.now(), tlsChecker = checkTls, rdapChecker = checkRdap } = {}) {
   const base = { name: entry.name, kind: entry.kind, owner: entry.owner || "unowned", warnings: [] };
   let expiresAtMs = NaN;
   if (entry.kind === "tls") {
     const r = await tlsChecker(entry.host, { nowMs });
     expiresAtMs = r.expiresAtMs; base.warnings.push(...(r.warnings || [])); base.issuer = r.issuer;
     base.detail = entry.host;
+  } else if (entry.kind === "domain") {
+    const r = await rdapChecker(entry.domain);
+    expiresAtMs = r.expiresAtMs;
+    base.warnings.push(...(r.warnings || []));
+    base.registrar = r.registrar;
+    base.domainStatus = r.statusList;
+    base.detail = entry.domain;
   } else if (entry.kind === "rotation") {
     expiresAtMs = parseDate(entry.rotateBy); base.detail = `rotate by ${entry.rotateBy}`;
   } else if (entry.kind === "jwt") {
@@ -145,7 +207,8 @@ export function morningReport(report) {
   const lines = [`# Expiry morning report`, ``, `Checked ${report.checkedAt}. ${report.counts.expired} expired, ${report.counts.critical} critical, ${report.counts.warn} warning, ${report.counts.unknown} unknown, ${report.counts.ok} ok.`, ``];
   for (const r of report.results) {
     const when = r.daysLeft === null ? "date unknown" : r.daysLeft < 0 ? `${-r.daysLeft} days ago` : `${r.daysLeft} days left`;
-    lines.push(`- ${r.status.toUpperCase()} ${r.name} (${r.kind}, ${r.detail}, owner ${r.owner}): ${when}${r.expiresAt ? `, expires ${r.expiresAt}` : ""}.`);
+    const extra = r.kind === "domain" && r.domainStatus && r.domainStatus.length ? ` [status: ${r.domainStatus.join(", ")} | registrar: ${r.registrar}]` : "";
+    lines.push(`- ${r.status.toUpperCase()} ${r.name} (${r.kind}, ${r.detail}, owner ${r.owner}): ${when}${r.expiresAt ? `, expires ${r.expiresAt}` : ""}.${extra}`);
     for (const w of r.warnings) lines.push(`  - ${w}`);
   }
   const bad = report.results.filter((r) => ["expired", "critical"].includes(r.status));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRegistry, checkRegistry, decodeJwtExp, statusFor, validHost, morningReport, tirionHandoff } from "../src/expiry.js";
+import { parseRegistry, checkRegistry, decodeJwtExp, statusFor, validHost, morningReport, tirionHandoff, checkRdap, parseRdapExpiration } from "../src/expiry.js";
 import { loadCheckpoint, saveCheckpoint, MODEL_CAP } from "../src/agent.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -32,6 +32,7 @@ test("bad hosts refused, good hosts pass", () => {
   }
   assert.equal(validHost("api.example.co.uk"), true);
   assert.throws(() => parseRegistry(JSON.stringify({ entries: [{ name: "x", kind: "tls", host: "bad host" }] })), /bad host/);
+  assert.throws(() => parseRegistry(JSON.stringify({ entries: [{ name: "x", kind: "domain", domain: "bad domain" }] })), /bad domain/);
 });
 
 test("JWT malformed, no exp, clock skew, nbf after exp", () => {
@@ -46,24 +47,79 @@ test("JWT malformed, no exp, clock skew, nbf after exp", () => {
   assert.equal(ok.verified, false);
 });
 
-test("checkRegistry sorts worst first with fake TLS", async () => {
+test("checkRegistry sorts worst first with fake TLS and domain", async () => {
   const reg = parseRegistry(JSON.stringify({ entries: [
     { name: "good", kind: "rotation", rotateBy: "2027-06-01" },
     { name: "dead", kind: "rotation", rotateBy: "2026-12-01" },
     { name: "site", kind: "tls", host: "example.com" },
     { name: "tok", kind: "jwt", exp: NOW / 1000 + 5 * 86400 },
+    { name: "dom", kind: "domain", domain: "example.com" },
   ] }));
-  const report = await checkRegistry(reg, { nowMs: NOW, tlsChecker: async () => ({ expiresAtMs: NOW + 20 * 86400000, issuer: "Test CA", warnings: [] }) });
-  assert.deepEqual(report.results.map((r) => r.name), ["dead", "tok", "site", "good"]);
-  assert.deepEqual(report.counts, { expired: 1, critical: 1, warn: 1, unknown: 0, ok: 1 });
-  assert.match(morningReport(report), /Act today: dead, tok/);
+  const report = await checkRegistry(reg, {
+    nowMs: NOW,
+    tlsChecker: async () => ({ expiresAtMs: NOW + 20 * 86400000, issuer: "Test CA", warnings: [] }),
+    rdapChecker: async () => ({ expiresAtMs: NOW + 40 * 86400000, registrar: "Test Registrar", statusList: ["active"], warnings: [] })
+  });
+  assert.deepEqual(report.results.map((r) => r.name), ["dead", "tok", "site", "dom", "good"]);
+  assert.deepEqual(report.counts, { expired: 1, critical: 1, warn: 1, unknown: 0, ok: 2 });
+  assert.match(morningReport(report), /Act today: dead/);
   assert.match(tirionHandoff(report), /Never write a secret value/);
 });
 
-test("TLS failure reads unknown, never ok", async () => {
-  const reg = parseRegistry(JSON.stringify({ entries: [{ name: "site", kind: "tls", host: "example.com" }] }));
-  const report = await checkRegistry(reg, { nowMs: NOW, tlsChecker: async () => ({ expiresAtMs: NaN, warnings: ["TLS check failed: ENOTFOUND"] }) });
+test("TLS and RDAP failure reads unknown, never ok", async () => {
+  const reg = parseRegistry(JSON.stringify({
+    entries: [
+      { name: "site", kind: "tls", host: "example.com" },
+      { name: "dom", kind: "domain", domain: "example.com" }
+    ]
+  }));
+  const report = await checkRegistry(reg, {
+    nowMs: NOW,
+    tlsChecker: async () => ({ expiresAtMs: NaN, warnings: ["TLS check failed: ENOTFOUND"] }),
+    rdapChecker: async () => ({ expiresAtMs: NaN, registrar: "unknown", statusList: [], warnings: ["RDAP fetch failed: ENOTFOUND"] })
+  });
   assert.equal(report.results[0].status, "unknown");
+  assert.equal(report.results[1].status, "unknown");
+});
+
+test("RDAP parsing handles various formats and mocked fetch", async () => {
+  const sampleRdap = {
+    events: [
+      { eventAction: "expiration", eventDate: "2027-10-15T00:00:00Z" }
+    ],
+    status: ["active", "clientTransferProhibited"],
+    entities: [
+      { roles: ["registrar"], vcardArray: ["vcard", [["fn", {}, "text", "Mock Registrar Inc"]]] }
+    ]
+  };
+  const parsed = parseRdapExpiration(sampleRdap);
+  assert.equal(parsed.expiresAtMs, Date.parse("2027-10-15T00:00:00Z"));
+  assert.equal(parsed.registrar, "Mock Registrar Inc");
+  assert.deepEqual(parsed.statusList, ["active", "clientTransferProhibited"]);
+
+  const mockFetcher = async () => ({
+    ok: true,
+    json: async () => sampleRdap
+  });
+  const rdapRes = await checkRdap("example.com", { fetcher: mockFetcher });
+  assert.equal(rdapRes.expiresAtMs, Date.parse("2027-10-15T00:00:00Z"));
+
+  const errorFetcher = async () => ({
+    ok: false,
+    status: 404
+  });
+  const errRes = await checkRdap("example.com", { fetcher: errorFetcher });
+  assert.equal(Number.isNaN(errRes.expiresAtMs), true);
+  assert.match(errRes.warnings.join(), /HTTP status 404/);
+
+  const thrownFetcher = async () => { throw new Error("network down"); };
+  const thrownRes = await checkRdap("example.com", { fetcher: thrownFetcher });
+  assert.equal(Number.isNaN(thrownRes.expiresAtMs), true);
+  assert.match(thrownRes.warnings.join(), /network down/);
+});
+
+test("hostile input in domain refused", () => {
+  assert.throws(() => parseRegistry(JSON.stringify({ entries: [{ name: "d", kind: "domain", domain: "not a domain!" }] })), /bad domain/);
 });
 
 test("duplicate names and junk registries refused", () => {
