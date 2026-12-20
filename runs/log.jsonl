@@ -1,0 +1,20 @@
+{"at":"2026-12-19T19:01:58.752Z","event":"shift-start","omega":{"ok":true,"receipt":"passed","memory":"FileMemoryStore put ok"},"cycles":13,"intervalMs":1800000}
+{"at":"2026-12-19T19:01:58.774Z","cycle":1,"counts":{"expired":0,"critical":0,"warn":1,"unknown":1,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T19:31:59.001Z","cycle":2,"counts":{"expired":0,"critical":0,"warn":1,"unknown":1,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T20:01:59.206Z","cycle":3,"counts":{"expired":0,"critical":0,"warn":1,"unknown":1,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T20:05:59.266Z","event":"shift-start","omega":{"ok":true,"receipt":"passed","memory":"FileMemoryStore put ok"},"cycles":13,"intervalMs":1800000}
+{"at":"2026-12-19T20:05:59.289Z","cycle":4,"counts":{"expired":0,"critical":0,"warn":1,"unknown":1,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T20:36:10.176Z","event":"shift-start","omega":{"ok":true,"receipt":"passed","memory":"FileMemoryStore put ok"},"cycles":13,"intervalMs":1800000}
+{"at":"2026-12-19T20:36:10.982Z","cycle":5,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T21:06:19.430Z","cycle":6,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T21:36:27.601Z","cycle":7,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T22:06:35.833Z","cycle":8,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T22:20:15.648Z","event":"shift-start","omega":{"ok":true,"receipt":"passed","memory":"FileMemoryStore put ok"},"cycles":13,"intervalMs":1800000}
+{"at":"2026-12-19T22:20:16.482Z","cycle":9,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T22:50:24.623Z","cycle":10,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T23:20:32.681Z","cycle":11,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-19T23:50:40.800Z","cycle":12,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-20T00:20:15.852Z","event":"shift-start","omega":{"ok":true,"receipt":"passed","memory":"FileMemoryStore put ok"},"cycles":13,"intervalMs":1800000}
+{"at":"2026-12-20T00:20:16.962Z","cycle":13,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-20T00:50:25.171Z","cycle":14,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
+{"at":"2026-12-20T01:20:33.357Z","cycle":15,"counts":{"expired":0,"critical":0,"warn":1,"unknown":2,"ok":1},"modelCalls":0,"modelCap":25,"modelNote":"no model key, deterministic only"}
