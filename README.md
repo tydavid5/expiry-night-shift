@@ -2,6 +2,10 @@
 
 A certificate or token dies at 3am and nobody knew the date. Expiry is the night watch that knows every date, warns before it bites, and never holds a secret value.
 
+Demo video: https://youtu.be/FAaktKKe3JY
+
+Live dashboard: https://expiry-night-shift.vercel.app
+
 ## How it works
 
 A registry file names the things that expire. Names, hosts, domains, owners and dates only. If a registry contains a field that looks like a secret value, or a string shaped like one, Expiry refuses the whole file loudly.
